@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Intervall">
+<meta name="theme-color" content="#111418">
+<title>Intervall-Timer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{--bg:#111418;--card:#1c2128;--line:#2d333b;--text:#e6edf3;--muted:#8b949e;--accent:#2f81f7;
+  --prep:#b7791f;--work:#2a8f3e;--rest:#c0392b;--setrest:#7048c8;--done:#2f6fd0}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;touch-action:manipulation}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.screen{display:none}
+.screen.active{display:block}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:26px;margin:8px 0 16px}
+h2{font-size:16px;margin:28px 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+button{font:inherit;color:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:active{filter:brightness(1.25)}
+button.primary{background:var(--accent);color:#fff;font-weight:600}
+button.danger{background:#5a1e1e;color:#ffb4ab}
+button.wide{width:100%;font-size:18px;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px;display:flex;align-items:center;gap:10px}
+.card .info{flex:1;min-width:0}
+.card .name{font-size:19px;font-weight:600;overflow-wrap:anywhere}
+.card .sum{color:var(--muted);font-size:14px;margin-top:4px;line-height:1.4}
+.card .start{font-size:18px;padding:14px 20px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>button{flex:1}
+.field{margin-bottom:16px}
+.field>label{display:block;color:var(--muted);font-size:14px;margin-bottom:6px}
+select{font:inherit;font-size:17px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;-webkit-appearance:none;appearance:none}
+input[type=text],input[type=number],textarea{font:inherit;font-size:20px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px}
+.time{display:flex;align-items:center;gap:8px}
+.time input{width:88px;text-align:center}
+.time span{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media (max-width:420px){.grid{grid-template-columns:1fr}}
+.total{background:var(--card);border-radius:12px;padding:12px 14px;margin:4px 0 18px;color:var(--muted)}
+.total b{color:var(--text)}
+.switch{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;font-size:17px}
+.switch input{width:24px;height:24px}
+.hint{color:var(--muted);font-size:13px;line-height:1.5;margin-top:8px}
+.warn{background:#4a3a10;color:#ffd97a;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none}
+
+/* Timer */
+#timer{position:fixed;inset:0;display:none;flex-direction:column;background:var(--prep);transition:background-color .25s;color:#fff;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#timer.active{display:flex}
+#timer.prep{background:var(--prep)} #timer.work{background:var(--work)} #timer.rest{background:var(--rest)}
+#timer.setrest{background:var(--setrest)} #timer.done{background:var(--done)}
+#timer.paused .t-time{opacity:.45}
+.t-top{padding:14px 16px 0;text-align:center}
+.t-name{font-size:17px;opacity:.85;overflow-wrap:anywhere}
+.t-phase{font-size:clamp(30px,8vw,64px);font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
+.t-main{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+.t-time{font-size:min(40vw,42vh);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em}
+.t-info{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:0 16px;font-size:clamp(18px,4.5vw,28px);font-weight:600}
+.t-info span{background:rgba(0,0,0,.22);border-radius:10px;padding:6px 12px}
+.t-sub{text-align:center;font-size:clamp(15px,3.5vw,20px);opacity:.9;padding:10px 16px 12px}
+.t-bar{height:10px;background:rgba(0,0,0,.25)}
+.t-bar div{height:100%;width:0;background:rgba(255,255,255,.85)}
+.t-buttons{display:flex;gap:10px;padding:14px 16px 18px}
+.t-buttons button{flex:1;background:rgba(0,0,0,.28);color:#fff;font-size:18px;font-weight:600;padding:18px 6px}
+.t-buttons button.big{flex:1.6}
+@media (orientation:landscape) and (max-height:500px){
+  .t-time{font-size:min(30vw,48vh)} .t-phase{font-size:28px} .t-buttons button{padding:10px 6px}
+}
+</style>
+</head>
+<body>
+
+<!-- Übersicht -->
+<section id="list" class="screen active">
+  <div class="wrap">
+    <h1>Intervall-Timer</h1>
+    <div id="storeWarn" class="warn">Achtung: Dieser Browser erlaubt hier kein Speichern. Workouts gehen beim Schließen verloren.</div>
+    <div id="cards"></div>
+    <button id="btnNew" class="wide">+ Neues Workout</button>
+
+    <h2>Ansage</h2>
+    <label class="switch">Pieptöne <input type="checkbox" id="setBeep"></label>
+    <label class="switch">Sprachansage („drei, zwei, eins“) <input type="checkbox" id="setVoice"></label>
+    <div class="field" style="margin-top:12px"><label for="setVoiceName">Stimme</label><select id="setVoiceName"></select></div>
+    <div class="field"><label for="setRate">Sprechtempo</label><select id="setRate">
+      <option value="0.9">langsam</option><option value="1">normal</option><option value="1.1">etwas schneller</option></select></div>
+    <div class="row" style="margin-top:10px"><button id="btnTest">Ton testen</button></div>
+    <p class="hint">Kein Ton? Am iPhone den Stummmodus ausschalten – im Stummmodus bleiben Webseiten still. Fehlt eine Stimme in der Liste: Seite neu laden.</p>
+    <p class="hint" id="wakeHint"></p>
+
+    <h2>Sichern</h2>
+    <div class="row"><button id="btnExport">Workouts sichern / übertragen</button></div>
+    <p class="hint">Die Workouts liegen nur in diesem Browser auf diesem Gerät. Über „Sichern“ bekommst du einen Text, den du aufheben oder auf einem anderen Gerät wieder einfügen kannst.</p>
+  </div>
+</section>
+
+<!-- Bearbeiten -->
+<section id="edit" class="screen">
+  <div class="wrap">
+    <h1 id="editTitle">Workout</h1>
+    <div class="field"><label for="eName">Name</label><input type="text" id="eName" maxlength="60" placeholder="z. B. Tabata Beine"></div>
+    <div class="grid">
+      <div class="field"><label>Vorbereitung</label><div class="time"><input type="number" inputmode="numeric" min="0" id="ePrepM"><span>min</span><input type="number" inputmode="numeric" min="0" id="ePrepS"><span>s</span></div></div>
+      <div class="field"><label>Workout</label><div class="time"><input type="number" inputmode="numeric" min="0" id="eWorkM"><span>min</span><input type="number" inputmode="numeric" min="0" id="eWorkS"><span>s</span></div></div>
+      <div class="field"><label>Pause</label><div class="time"><input type="number" inputmode="numeric" min="0" id="eRestM"><span>min</span><input type="number" inputmode="numeric" min="0" id="eRestS"><span>s</span></div></div>
+      <div class="field"><label for="eRounds">Runden pro Set</label><input type="number" inputmode="numeric" min="1" id="eRounds"></div>
+      <div class="field"><label for="eSets">Sets</label><input type="number" inputmode="numeric" min="1" id="eSets"></div>
+      <div class="field"><label>Pause zwischen den Sets</label><div class="time"><input type="number" inputmode="numeric" min="0" id="eSetRestM"><span>min</span><input type="number" inputmode="numeric" min="0" id="eSetRestS"><span>s</span></div></div>
+    </div>
+    <div class="total" id="eTotal"></div>
+    <div class="row">
+      <button id="btnCancel">Abbrechen</button>
+      <button id="btnSave" class="primary">Speichern</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnCopy">Kopie anlegen</button>
+      <button id="btnDelete" class="danger">Löschen</button>
+    </div>
+    <p class="hint">Die letzte Pause eines Sets entfällt – danach kommt die Pause zwischen den Sets bzw. das Ende.</p>
+  </div>
+</section>
+
+<!-- Sichern -->
+<section id="backup" class="screen">
+  <div class="wrap">
+    <h1>Sichern / übertragen</h1>
+    <p class="hint">Zum Sichern: Text kopieren und z. B. in einer Notiz aufheben.<br>Zum Übertragen: auf dem anderen Gerät hier den Text einfügen und „Einfügen“ tippen. Vorhandene Workouts bleiben erhalten.</p>
+    <textarea id="bText" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="btnBCopy">Text kopieren</button>
+      <button id="btnBImport" class="primary">Einfügen</button>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="btnBBack">Zurück</button></div>
+  </div>
+</section>
+
+<!-- Timer -->
+<section id="timer">
+  <div class="t-top">
+    <div class="t-name" id="tName"></div>
+    <div class="t-phase" id="tPhase"></div>
+  </div>
+  <div class="t-main"><div class="t-time" id="tTime">0</div></div>
+  <div class="t-info" id="tInfo"></div>
+  <div class="t-sub" id="tSub"></div>
+  <div class="t-bar"><div id="tBar"></div></div>
+  <div class="t-buttons" id="tRunBtns">
+    <button id="tBack">Zurück</button>
+    <button id="tPause" class="big">Pause</button>
+    <button id="tSkip">Vor</button>
+    <button id="tStop">Stopp</button>
+  </div>
+  <div class="t-buttons" id="tDoneBtns" style="display:none">
+    <button id="tAgain" class="big">Nochmal</button>
+    <button id="tHome" class="big">Übersicht</button>
+  </div>
+</section>
+
+<script>
+(function(){
+'use strict';
+var KEY_W='intervalltimer.workouts.v1', KEY_S='intervalltimer.settings.v1';
+function $(id){return document.getElementById(id);}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+
+/* ---------- Speichern ---------- */
+var storeOK=true;
+try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){storeOK=false;}
+if(!storeOK) $('storeWarn').style.display='block';
+function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+
+function clampInt(v,min,max,def){v=parseInt(v,10);if(isNaN(v))v=def;return Math.min(max,Math.max(min,v));}
+function norm(o){
+  o=o||{};
+  return {id:typeof o.id==='string'&&o.id?o.id:uid(),
+    name:(String(o.name==null?'':o.name).trim()||'Workout').slice(0,60),
+    prep:clampInt(o.prep,0,3600,10), work:clampInt(o.work,1,3600,20), rest:clampInt(o.rest,0,3600,10),
+    rounds:clampInt(o.rounds,1,99,8), sets:clampInt(o.sets,1,99,1), setRest:clampInt(o.setRest,0,3600,60)};
+}
+var workouts=load(KEY_W,null);
+if(!Array.isArray(workouts)){
+  workouts=[
+    {name:'Tabata klassisch',prep:10,work:20,rest:10,rounds:8,sets:1,setRest:60},
+    {name:'Tabata 3 Sets',prep:10,work:20,rest:10,rounds:8,sets:3,setRest:60},
+    {name:'40 / 20 × 10',prep:10,work:40,rest:20,rounds:10,sets:1,setRest:0}
+  ].map(norm);
+  save(KEY_W,workouts);
+} else workouts=workouts.map(norm);
+var settings=Object.assign({beep:true,voice:true,voiceURI:'',rate:1},load(KEY_S,{}));
+function saveWorkouts(){save(KEY_W,workouts);}
+
+/* ---------- Ablauf berechnen ---------- */
+var LABEL={prep:'Vorbereitung',work:'Workout',rest:'Pause',setrest:'Satzpause'};
+function buildPhases(w){
+  var ph=[];
+  if(w.prep>0) ph.push({type:'prep',dur:w.prep,set:1,round:0});
+  for(var s=1;s<=w.sets;s++){
+    for(var r=1;r<=w.rounds;r++){
+      ph.push({type:'work',dur:w.work,set:s,round:r});
+      if(r<w.rounds&&w.rest>0) ph.push({type:'rest',dur:w.rest,set:s,round:r});
+    }
+    if(s<w.sets&&w.setRest>0) ph.push({type:'setrest',dur:w.setRest,set:s,round:w.rounds});
+  }
+  return ph;
+}
+function totalSec(w){return buildPhases(w).reduce(function(a,p){return a+p.dur;},0);}
+function fmt(sec){
+  sec=Math.max(0,Math.round(sec));
+  var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
+  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0');
+}
+function fmtShort(sec){return sec<60?sec+' s':fmt(sec);}
+function summary(w){
+  var t=fmtShort(w.work)+' Workout';
+  if(w.rest>0) t+=' / '+fmtShort(w.rest)+' Pause';
+  t+=' × '+w.rounds+' Runden';
+  if(w.sets>1) t+=' · '+w.sets+' Sets'+(w.setRest>0?' ('+fmtShort(w.setRest)+' Satzpause)':'');
+  return t+' · gesamt '+fmt(totalSec(w));
+}
+
+/* ---------- Ansichten ---------- */
+function show(id){
+  ['list','edit','backup'].forEach(function(s){$(s).classList.toggle('active',s===id);});
+  $('timer').classList.toggle('active',id==='timer');
+  window.scrollTo(0,0);
+}
+function renderList(){
+  var c=$('cards');c.innerHTML='';
+  if(!workouts.length){var p=document.createElement('p');p.className='hint';p.textContent='Noch keine Workouts. Lege unten eines an.';c.appendChild(p);}
+  workouts.forEach(function(w){
+    var card=document.createElement('div');card.className='card';
+    var info=document.createElement('div');info.className='info';
+    var n=document.createElement('div');n.className='name';n.textContent=w.name;
+    var s=document.createElement('div');s.className='sum';s.textContent=summary(w);
+    info.appendChild(n);info.appendChild(s);
+    var e=document.createElement('button');e.textContent='Ändern';e.onclick=function(){openEdit(w.id);};
+    var b=document.createElement('button');b.className='primary start';b.textContent='Start';b.onclick=function(){startWorkout(w);};
+    card.appendChild(info);card.appendChild(e);card.appendChild(b);
+    c.appendChild(card);
+  });
+  $('setBeep').checked=!!settings.beep;
+  $('setVoice').checked=!!settings.voice;
+}
+
+/* ---------- Bearbeiten ---------- */
+var editId=null;
+var TIMES=[['prep','ePrep'],['work','eWork'],['rest','eRest'],['setRest','eSetRest']];
+function openEdit(id){
+  editId=id;
+  var w=id?workouts.find(function(x){return x.id===id;}):norm({name:''});
+  if(!w)return;
+  $('editTitle').textContent=id?'Workout ändern':'Neues Workout';
+  $('eName').value=id?w.name:'';
+  TIMES.forEach(function(t){$(t[1]+'M').value=Math.floor(w[t[0]]/60);$(t[1]+'S').value=w[t[0]]%60;});
+  $('eRounds').value=w.rounds;$('eSets').value=w.sets;
+  $('btnDelete').style.display=id?'':'none';
+  $('btnCopy').style.display=id?'':'none';
+  updateTotal();show('edit');
+}
+function readEdit(){
+  var o={id:editId||uid(),name:$('eName').value,rounds:$('eRounds').value,sets:$('eSets').value};
+  TIMES.forEach(function(t){
+    o[t[0]]=(parseInt($(t[1]+'M').value,10)||0)*60+(parseInt($(t[1]+'S').value,10)||0);
+  });
+  return norm(o);
+}
+function updateTotal(){
+  var w=readEdit();
+  $('eTotal').innerHTML='Gesamtdauer: <b>'+fmt(totalSec(w))+'</b>';
+}
+document.querySelectorAll('#edit input').forEach(function(i){i.addEventListener('input',updateTotal);});
+$('btnNew').onclick=function(){openEdit(null);};
+$('btnCancel').onclick=function(){renderList();show('list');};
+$('btnSave').onclick=function(){
+  if(!$('eName').value.trim()){alert('Bitte einen Namen eingeben.');$('eName').focus();return;}
+  var w=readEdit();
+  if(w.work<1){alert('Die Workout-Zeit muss mindestens 1 Sekunde sein.');return;}
+  var i=workouts.findIndex(function(x){return x.id===w.id;});
+  if(i>=0)workouts[i]=w;else workouts.push(w);
+  saveWorkouts();renderList();show('list');
+};
+$('btnCopy').onclick=function(){
+  var w=readEdit();w.id=uid();w.name=(w.name+' (Kopie)').slice(0,60);
+  workouts.push(w);saveWorkouts();openEdit(w.id);
+};
+$('btnDelete').onclick=function(){
+  var w=workouts.find(function(x){return x.id===editId;});
+  if(!w||!confirm('„'+w.name+'“ wirklich löschen?'))return;
+  workouts=workouts.filter(function(x){return x.id!==editId;});
+  saveWorkouts();renderList();show('list');
+};
+
+/* ---------- Sichern ---------- */
+$('btnExport').onclick=function(){
+  $('bText').value=JSON.stringify({app:'intervall-timer',version:1,workouts:workouts},null,1);
+  show('backup');
+};
+$('btnBBack').onclick=function(){renderList();show('list');};
+$('btnBCopy').onclick=function(){
+  var t=$('bText');
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t.value).then(function(){alert('Text kopiert.');},function(){t.select();alert('Bitte den markierten Text selbst kopieren.');});
+  } else {t.select();alert('Bitte den markierten Text selbst kopieren.');}
+};
+$('btnBImport').onclick=function(){
+  var data;
+  try{data=JSON.parse($('bText').value);}catch(e){alert('Der Text ist keine gültige Sicherung.');return;}
+  var list=Array.isArray(data)?data:(data&&Array.isArray(data.workouts)?data.workouts:null);
+  if(!list||!list.length){alert('In dem Text sind keine Workouts.');return;}
+  var added=0;
+  list.forEach(function(o){
+    var w=norm(o);
+    var same=workouts.some(function(x){return x.name===w.name&&x.prep===w.prep&&x.work===w.work&&x.rest===w.rest&&x.rounds===w.rounds&&x.sets===w.sets&&x.setRest===w.setRest;});
+    if(same)return;
+    if(workouts.some(function(x){return x.id===w.id;}))w.id=uid();
+    workouts.push(w);added++;
+  });
+  saveWorkouts();alert(added+' Workout(s) eingefügt.');renderList();show('list');
+};
+
+/* ---------- Ton und Sprache ---------- */
+var ac=null,deVoice=null;
+function voiceScore(v){ // bessere Stimmen zuerst
+  var s=(v.name+' '+v.voiceURI).toLowerCase(),p=0;
+  if(/premium/.test(s))p+=4; if(/enhanced|erweitert/.test(s))p+=3; if(/^de[-_]at/i.test(v.lang))p+=1;
+  if(/compact|kompakt|eloquence|grandma|grandpa|oma|opa|rocko|shelley|flo|reed|sandy|eddy/.test(s))p-=3;
+  return p;
+}
+function germanVoices(){
+  if(!('speechSynthesis' in window))return [];
+  return (speechSynthesis.getVoices()||[]).filter(function(v){return /^de([-_]|$)/i.test(v.lang);})
+    .sort(function(a,b){return voiceScore(b)-voiceScore(a)||a.name.localeCompare(b.name);});
+}
+function pickVoice(){
+  var vs=germanVoices();
+  deVoice=vs.find(function(v){return v.voiceURI===settings.voiceURI;})||vs[0]||null;
+  var sel=$('setVoiceName');sel.innerHTML='';
+  if(!vs.length){var o=document.createElement('option');o.textContent='Keine deutsche Stimme gefunden';sel.appendChild(o);sel.disabled=true;return;}
+  sel.disabled=false;
+  vs.forEach(function(v){
+    var o=document.createElement('option');o.value=v.voiceURI;
+    o.textContent=v.name+' ('+v.lang+')';
+    if(deVoice&&v.voiceURI===deVoice.voiceURI)o.selected=true;
+    sel.appendChild(o);
+  });
+}
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}
+function audioInit(){ // muss bei einem Tipp passieren (iPhone-Vorgabe)
+  if(!ac){var C=window.AudioContext||window.webkitAudioContext;if(C){try{ac=new C();}catch(e){}}}
+  if(ac){
+    if(ac.state!=='running')ac.resume();
+    var b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0);
+  }
+  if(settings.voice&&'speechSynthesis' in window){var u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}
+}
+function beep(freq,dur){
+  if(!settings.beep||!ac)return;
+  if(ac.state!=='running')ac.resume();
+  var t=ac.currentTime+0.01,o=ac.createOscillator(),g=ac.createGain();
+  o.type='sine';o.frequency.value=freq;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.7,t+0.015);
+  g.gain.setValueAtTime(0.7,t+dur-0.04);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+0.02);
+}
+function say(text){
+  if(!settings.voice||!('speechSynthesis' in window))return;
+  var u=new SpeechSynthesisUtterance(text);u.lang='de-DE';if(deVoice)u.voice=deVoice;u.rate=Number(settings.rate)||1;u.volume=1;
+  speechSynthesis.speak(u);
+}
+var WORDS=['','eins','zwei','drei'];
+function announceCount(n){beep(880,0.15);say(WORDS[n]);}
+function announcePhase(p){
+  beep(1320,0.5);
+  say(p.type==='work'?'Und los':p.type==='rest'?'Pause':p.type==='setrest'?'Satzpause':'Mach dich bereit');
+}
+$('setVoiceName').onchange=function(){
+  settings.voiceURI=this.value;save(KEY_S,settings);pickVoice();
+  audioInit();say('Drei, zwei, eins, und los');
+};
+$('setRate').value=String(settings.rate);
+$('setRate').onchange=function(){settings.rate=Number(this.value)||1;save(KEY_S,settings);};
+$('setBeep').onchange=function(){settings.beep=this.checked;save(KEY_S,settings);};
+$('setVoice').onchange=function(){settings.voice=this.checked;save(KEY_S,settings);};
+$('btnTest').onclick=function(){
+  audioInit();
+  var n=3;(function step(){if(n>0){announceCount(n);n--;setTimeout(step,1000);}else announcePhase({type:'work'});})();
+};
+
+/* ---------- Bildschirm wach halten ---------- */
+var wl=null;
+function requestWake(){
+  if(!('wakeLock' in navigator))return;
+  navigator.wakeLock.request('screen').then(function(l){wl=l;}).catch(function(){});
+}
+function releaseWake(){if(wl){wl.release().catch(function(){});wl=null;}}
+$('wakeHint').textContent=('wakeLock' in navigator)
+  ?'Der Bildschirm bleibt während des Trainings eingeschaltet.'
+  :'Hinweis: Dieser Browser kann den Bildschirm nicht wach halten. Am iPhone ggf. „Automatische Sperre“ in den Einstellungen verlängern.';
+
+/* ---------- Timer ---------- */
+var run=null,loopId=null;
+function startWorkout(w){
+  audioInit();
+  var ph=buildPhases(w);if(!ph.length)return;
+  run={w:w,phases:ph,idx:0,end:0,left:0,paused:false,done:false,lastCount:null};
+  $('tRunBtns').style.display='';$('tDoneBtns').style.display='none';$('tPause').textContent='Pause';
+  show('timer');
+  run.end=Date.now()+ph[0].dur*1000;
+  announcePhase(ph[0]);
+  requestWake();
+  if(loopId)clearInterval(loopId);
+  loopId=setInterval(tick,100);
+  render();
+}
+function currentLeft(){return run.paused?run.left:run.end-Date.now();}
+function tick(){
+  if(!run||run.done)return;
+  if(!run.paused){
+    var now=Date.now(),left=run.end-now;
+    if(left<=0){
+      var late=-left;
+      while(left<=0){
+        var ni=run.idx+1;
+        if(ni>=run.phases.length){finish(late<2000);return;}
+        run.idx=ni;run.lastCount=null;
+        run.end+=run.phases[ni].dur*1000;left=run.end-now;
+      }
+      if(late<2000)announcePhase(run.phases[run.idx]);
+    }
+    var secs=Math.ceil(left/1000);
+    if(secs>=1&&secs<=3&&run.lastCount!==secs&&run.phases[run.idx].dur>secs&&left>(secs-1)*1000+300){
+      run.lastCount=secs;announceCount(secs);
+    }
+  }
+  render();
+}
+function render(){
+  if(!run)return;
+  var t=$('timer');
+  t.classList.remove('prep','work','rest','setrest','done');
+  t.classList.toggle('paused',run.paused&&!run.done);
+  $('tName').textContent=run.w.name;
+  if(run.done){
+    t.classList.add('done');
+    $('tPhase').textContent='Fertig';
+    $('tTime').textContent=fmt(totalSec(run.w));
+    $('tInfo').innerHTML='';
+    $('tSub').textContent='Gut gemacht!';
+    $('tBar').style.width='100%';
+    return;
+  }
+  var p=run.phases[run.idx],left=Math.max(0,currentLeft());
+  t.classList.add(p.type);
+  $('tPhase').textContent=run.paused?'Angehalten':LABEL[p.type];
+  var secs=Math.ceil(left/1000);
+  $('tTime').textContent=secs<60?String(secs):fmt(secs);
+  var info='';
+  if(p.type!=='prep')info+='<span>Runde '+p.round+' / '+run.w.rounds+'</span>';
+  if(run.w.sets>1)info+='<span>Set '+p.set+' / '+run.w.sets+'</span>';
+  $('tInfo').innerHTML=info;
+  var rest=left/1000;
+  for(var i=run.idx+1;i<run.phases.length;i++)rest+=run.phases[i].dur;
+  var nx=run.phases[run.idx+1];
+  $('tSub').textContent=(nx?'Danach: '+LABEL[nx.type]+' '+fmtShort(nx.dur)+' · ':'Danach: Ende · ')+'noch gesamt '+fmt(Math.ceil(rest));
+  $('tBar').style.width=(100*(1-left/(p.dur*1000))).toFixed(1)+'%';
+}
+function jump(i){
+  if(!run||run.done)return;
+  if(i<0)i=0;
+  if(i>=run.phases.length){finish(false);return;}
+  run.idx=i;run.lastCount=null;
+  var d=run.phases[i].dur*1000;
+  if(run.paused)run.left=d;else{run.end=Date.now()+d;announcePhase(run.phases[i]);}
+  render();
+}
+function finish(announce){
+  run.done=true;
+  if(announce){beep(1320,0.3);setTimeout(function(){beep(1320,0.6);},400);say('Geschafft');}
+  $('tRunBtns').style.display='none';$('tDoneBtns').style.display='';
+  releaseWake();
+  if(loopId){clearInterval(loopId);loopId=null;}
+  render();
+}
+function stopRun(){
+  if(loopId){clearInterval(loopId);loopId=null;}
+  if('speechSynthesis' in window)speechSynthesis.cancel();
+  releaseWake();run=null;renderList();show('list');
+}
+$('tPause').onclick=function(){
+  if(!run||run.done)return;
+  audioInit();
+  if(run.paused){run.paused=false;run.end=Date.now()+run.left;this.textContent='Pause';requestWake();}
+  else{run.paused=true;run.left=Math.max(0,run.end-Date.now());this.textContent='Weiter';if('speechSynthesis' in window)speechSynthesis.cancel();}
+  render();
+};
+$('tSkip').onclick=function(){if(run)jump(run.idx+1);};
+$('tBack').onclick=function(){
+  if(!run)return;
+  var p=run.phases[run.idx],elapsed=p.dur*1000-currentLeft();
+  jump(elapsed>2000?run.idx:run.idx-1);
+};
+$('tStop').onclick=function(){if(confirm('Training beenden?'))stopRun();};
+$('tAgain').onclick=function(){var w=run.w;startWorkout(w);};
+$('tHome').onclick=stopRun;
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='visible'&&run&&!run.done){if(!run.paused)requestWake();tick();}
+});
+
+renderList();
+
+/* ---------- Offline verfügbar machen (nur über https oder localhost) ---------- */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  navigator.serviceWorker.register('sw.js').catch(function(){});
+}
+})();
+</script>
+</body>
+</html>

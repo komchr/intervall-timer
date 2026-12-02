@@ -95,7 +95,7 @@ textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px
     <div class="field"><label for="setRate">Sprechtempo</label><select id="setRate">
       <option value="0.9">langsam</option><option value="1">normal</option><option value="1.1">etwas schneller</option></select></div>
     <div class="row" style="margin-top:10px"><button id="btnTest">Ton testen</button></div>
-    <p class="hint">Kein Ton? Am iPhone den Stummmodus ausschalten – im Stummmodus bleiben Webseiten still. Fehlt eine Stimme in der Liste: Seite neu laden.</p>
+    <p class="hint">Kein Ton? Am iPhone den Stummmodus ausschalten – im Stummmodus bleiben Webseiten still. „Michael“ ist fest aufgenommen, das Sprechtempo gilt nur für die anderen Stimmen. Fehlt eine Stimme in der Liste: Seite neu laden.</p>
     <p class="hint" id="wakeHint"></p>
 
     <h2>Sichern</h2>
@@ -198,6 +198,7 @@ if(!Array.isArray(workouts)){
   save(KEY_W,workouts);
 } else workouts=workouts.map(norm);
 var settings=Object.assign({beep:true,voice:true,voiceURI:'',rate:1},load(KEY_S,{}));
+if(!settings.recV){settings.voiceURI='rec';settings.recV=1;save(KEY_S,settings);} // ab 12/2026: aufgenommene Stimme als Vorgabe
 function saveWorkouts(){save(KEY_W,workouts);}
 
 /* ---------- Ablauf berechnen ---------- */
@@ -345,22 +346,39 @@ function germanVoices(){
 function pickVoice(){
   var vs=germanVoices();
   deVoice=vs.find(function(v){return v.voiceURI===settings.voiceURI;})||vs[0]||null;
-  var sel=$('setVoiceName');sel.innerHTML='';
-  if(!vs.length){var o=document.createElement('option');o.textContent='Keine deutsche Stimme gefunden';sel.appendChild(o);sel.disabled=true;return;}
-  sel.disabled=false;
+  var sel=$('setVoiceName');sel.innerHTML='';sel.disabled=false;
+  var r=document.createElement('option');r.value='rec';r.textContent='Michael (Österreich, aufgenommen)';
+  if(settings.voiceURI==='rec')r.selected=true;
+  sel.appendChild(r);
   vs.forEach(function(v){
     var o=document.createElement('option');o.value=v.voiceURI;
     o.textContent=v.name+' ('+v.lang+')';
-    if(deVoice&&v.voiceURI===deVoice.voiceURI)o.selected=true;
+    if(settings.voiceURI!=='rec'&&deVoice&&v.voiceURI===deVoice.voiceURI)o.selected=true;
     sel.appendChild(o);
   });
 }
-if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}
+pickVoice();if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=pickVoice;
+/* Aufgenommene Ansagen (Ordner audio/). Fehlen sie, spricht die Gerätestimme. */
+var TEXT={eins:'eins',zwei:'zwei',drei:'drei',los:'Und los',pause:'Pause',satzpause:'Satzpause',bereit:'Mach dich bereit',geschafft:'Geschafft'};
+var clipData={},clipBuf={};
+Object.keys(TEXT).forEach(function(k){
+  if(!window.fetch)return;
+  fetch('audio/'+k+'.wav').then(function(r){return r.ok?r.arrayBuffer():null;})
+    .then(function(d){if(d){clipData[k]=d;decodeClips();}}).catch(function(){});
+});
+function decodeClips(){
+  if(!ac)return;
+  Object.keys(clipData).forEach(function(k){
+    var d=clipData[k];delete clipData[k];
+    try{ac.decodeAudioData(d,function(b){clipBuf[k]=b;},function(){});}catch(e){}
+  });
+}
 function audioInit(){ // muss bei einem Tipp passieren (iPhone-Vorgabe)
   if(!ac){var C=window.AudioContext||window.webkitAudioContext;if(C){try{ac=new C();}catch(e){}}}
   if(ac){
     if(ac.state!=='running')ac.resume();
     var b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0);
+    decodeClips();
   }
   if(settings.voice&&'speechSynthesis' in window){var u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}
 }
@@ -373,20 +391,26 @@ function beep(freq,dur){
   g.gain.setValueAtTime(0.7,t+dur-0.04);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
   o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+0.02);
 }
-function say(text){
-  if(!settings.voice||!('speechSynthesis' in window))return;
-  var u=new SpeechSynthesisUtterance(text);u.lang='de-DE';if(deVoice)u.voice=deVoice;u.rate=Number(settings.rate)||1;u.volume=1;
+function say(key){
+  if(!settings.voice)return;
+  if(settings.voiceURI==='rec'&&ac&&clipBuf[key]){
+    if(ac.state!=='running')ac.resume();
+    var s=ac.createBufferSource();s.buffer=clipBuf[key];s.connect(ac.destination);s.start(ac.currentTime+0.01);
+    return;
+  }
+  if(!('speechSynthesis' in window))return;
+  var u=new SpeechSynthesisUtterance(TEXT[key]||key);u.lang='de-DE';if(deVoice)u.voice=deVoice;u.rate=Number(settings.rate)||1;u.volume=1;
   speechSynthesis.speak(u);
 }
 var WORDS=['','eins','zwei','drei'];
 function announceCount(n){beep(880,0.15);say(WORDS[n]);}
 function announcePhase(p){
   beep(1320,0.5);
-  say(p.type==='work'?'Und los':p.type==='rest'?'Pause':p.type==='setrest'?'Satzpause':'Mach dich bereit');
+  say(p.type==='work'?'los':p.type==='rest'?'pause':p.type==='setrest'?'satzpause':'bereit');
 }
 $('setVoiceName').onchange=function(){
   settings.voiceURI=this.value;save(KEY_S,settings);pickVoice();
-  audioInit();say('Drei, zwei, eins, und los');
+  $('btnTest').onclick();
 };
 $('setRate').value=String(settings.rate);
 $('setRate').onchange=function(){settings.rate=Number(this.value)||1;save(KEY_S,settings);};
@@ -486,7 +510,7 @@ function jump(i){
 }
 function finish(announce){
   run.done=true;
-  if(announce){beep(1320,0.3);setTimeout(function(){beep(1320,0.6);},400);say('Geschafft');}
+  if(announce){beep(1320,0.3);setTimeout(function(){beep(1320,0.6);},400);say('geschafft');}
   $('tRunBtns').style.display='none';$('tDoneBtns').style.display='';
   releaseWake();
   if(loopId){clearInterval(loopId);loopId=null;}

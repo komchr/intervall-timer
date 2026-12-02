@@ -1,7 +1,9 @@
 // Offline-Speicher für den Intervall-Timer.
 // Zeigt sofort die gespeicherte Fassung und holt im Hintergrund die neueste.
-const CACHE = 'intervall-timer-v1';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'intervall-timer-v2';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
+  './audio/eins.wav', './audio/zwei.wav', './audio/drei.wav', './audio/los.wav',
+  './audio/pause.wav', './audio/satzpause.wav', './audio/bereit.wav', './audio/geschafft.wav'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

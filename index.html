@@ -54,7 +54,7 @@ textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px
 .warn{background:#4a3a10;color:#ffd97a;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none}
 
 /* Timer */
-#timer{position:fixed;inset:0;display:none;flex-direction:column;background:var(--prep);transition:background-color .25s;color:#fff;
+#timer{position:fixed;top:0;left:0;right:0;bottom:0;display:none;flex-direction:column;background:var(--prep);transition:background-color .25s;color:#fff;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #timer.active{display:flex}
 #timer.prep{background:var(--prep)} #timer.work{background:var(--work)} #timer.rest{background:var(--rest)}
@@ -76,14 +76,40 @@ textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px
 @media (orientation:landscape) and (max-height:500px){
   .t-time{font-size:min(30vw,48vh)} .t-phase{font-size:28px} .t-buttons button{padding:10px 6px}
 }
+
+/* Startauswahl */
+.choice button{display:block;width:100%;font-size:24px;font-weight:600;padding:28px 16px;margin-bottom:14px}
+.head{display:flex;align-items:center;justify-content:space-between}
+.head button{margin-left:10px}
+
+/* Uhr (läuft auch auf iOS 12) */
+#clock{position:fixed;top:0;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;
+  background:#000;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:none}
+#clock.active{display:flex}
+#cTime{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:600;line-height:1;white-space:nowrap;color:#ff3b30;font-size:100px}
+#cTime .d{display:inline-block;width:.62em;text-align:center}
+#cTime .c{display:inline-block;width:.32em;text-align:center;position:relative;top:-.06em}
+#cBack{position:absolute;top:12px;left:12px;top:calc(env(safe-area-inset-top) + 12px);left:calc(env(safe-area-inset-left) + 12px);
+  background:rgba(255,255,255,.08);color:rgba(255,255,255,.4);font-size:16px;padding:10px 16px;cursor:pointer}
 </style>
 </head>
 <body>
 
-<!-- Übersicht -->
-<section id="list" class="screen active">
+<!-- Startauswahl -->
+<section id="home" class="screen active">
   <div class="wrap">
     <h1>Intervall-Timer</h1>
+    <div class="choice">
+      <button id="btnGoList" class="primary">Intervalle</button>
+      <button id="btnGoClock">Uhr</button>
+    </div>
+  </div>
+</section>
+
+<!-- Übersicht -->
+<section id="list" class="screen">
+  <div class="wrap">
+    <div class="head"><h1>Intervall-Timer</h1><button id="btnListClock">Uhr</button></div>
     <div id="storeWarn" class="warn">Achtung: Dieser Browser erlaubt hier kein Speichern. Workouts gehen beim Schließen verloren.</div>
     <div id="cards"></div>
     <button id="btnNew" class="wide">+ Neues Workout</button>
@@ -166,6 +192,12 @@ textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px
   </div>
 </section>
 
+<!-- Uhr: Antippen wechselt die Farbe -->
+<section id="clock">
+  <div id="cTime"></div>
+  <button id="cBack">Zurück</button>
+</section>
+
 <script>
 (function(){
 'use strict';
@@ -232,8 +264,10 @@ function summary(w){
 
 /* ---------- Ansichten ---------- */
 function show(id){
-  ['list','edit','backup'].forEach(function(s){$(s).classList.toggle('active',s===id);});
+  ['home','list','edit','backup'].forEach(function(s){$(s).classList.toggle('active',s===id);});
   $('timer').classList.toggle('active',id==='timer');
+  $('clock').classList.toggle('active',id==='clock');
+  if(id==='clock')clockStart();else clockStop();
   window.scrollTo(0,0);
 }
 function renderList(){
@@ -539,7 +573,52 @@ $('tAgain').onclick=function(){var w=run.w;startWorkout(w);};
 $('tHome').onclick=stopRun;
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible'&&run&&!run.done){if(!run.paused)requestWake();tick();}
+  if(document.visibilityState==='visible'&&clockTimer){clockStart();}
 });
+
+/* ---------- Uhr ---------- */
+var KEY_C='intervalltimer.uhrfarbe.v1';
+var CLOCK_COLORS=['#ff3b30','#ffffff','#30d158','#ffd60a','#0a84ff']; // Rot, Weiß, Grün, Gelb, Blau
+var clockColor=clampInt(load(KEY_C,0),0,CLOCK_COLORS.length-1,0);
+var clockTimer=null;
+function pad2(n){return (n<10?'0':'')+n;}
+function clockDigits(s){var o='';for(var i=0;i<s.length;i++)o+='<span class="d">'+s.charAt(i)+'</span>';return o;}
+function clockRender(){
+  var d=new Date();
+  $('cTime').innerHTML=clockDigits(pad2(d.getHours()))+'<span class="c">:</span>'+
+    clockDigits(pad2(d.getMinutes()))+'<span class="c">:</span>'+clockDigits(pad2(d.getSeconds()));
+}
+function clockFit(){ // Breite: 6 Ziffern × 0,62em + 2 Doppelpunkte × 0,32em = 4,36em
+  if(!$('clock').classList.contains('active'))return;
+  var w=window.innerWidth,h=window.innerHeight,size=w*0.96/4.36;
+  if(size>h*0.9)size=h*0.9;
+  $('cTime').style.fontSize=Math.floor(size)+'px';
+}
+function clockTick(){ // nächster Aufruf genau kurz nach dem Sekundenwechsel
+  clockRender();
+  clockTimer=setTimeout(clockTick,1000-(Date.now()%1000)+5);
+}
+function clockStart(){
+  if(clockTimer)clearTimeout(clockTimer);
+  $('cTime').style.color=CLOCK_COLORS[clockColor];
+  clockFit();clockTick();requestWake();
+}
+function clockStop(){
+  if(!clockTimer)return;
+  clearTimeout(clockTimer);clockTimer=null;
+  if(!run)releaseWake();
+}
+$('clock').onclick=function(){
+  clockColor=(clockColor+1)%CLOCK_COLORS.length;
+  $('cTime').style.color=CLOCK_COLORS[clockColor];
+  save(KEY_C,clockColor);
+};
+$('cBack').onclick=function(e){e.stopPropagation();renderList();show('list');};
+$('btnGoClock').onclick=function(){show('clock');};
+$('btnListClock').onclick=function(){show('clock');};
+$('btnGoList').onclick=function(){renderList();show('list');};
+window.addEventListener('resize',clockFit);
+window.addEventListener('orientationchange',function(){setTimeout(clockFit,300);});
 
 renderList();
 

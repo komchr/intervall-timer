@@ -1,6 +1,6 @@
 // Offline-Speicher für den Intervall-Timer.
 // Zeigt sofort die gespeicherte Fassung und holt im Hintergrund die neueste.
-const CACHE = 'intervall-timer-v3';
+const CACHE = 'intervall-timer-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
   './audio/eins.wav', './audio/zwei.wav', './audio/drei.wav', './audio/los.wav',
   './audio/pause.wav', './audio/satzpause.wav', './audio/bereit.wav', './audio/geschafft.wav'];

@@ -86,6 +86,23 @@ textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px
 #clock{position:fixed;top:0;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;
   background:#000;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:none}
 #clock.active{display:flex}
+#clock{flex-direction:column;align-items:stretch}
+#cMain{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#cTrainBtn{position:absolute;right:12px;bottom:12px;right:calc(env(safe-area-inset-right) + 12px);bottom:calc(env(safe-area-inset-bottom) + 12px);
+  background:rgba(255,255,255,.08);color:rgba(255,255,255,.4);font-size:16px;padding:10px 16px;cursor:pointer}
+#cTrain{display:none;flex:0 0 auto;max-height:50%;overflow-y:auto;-webkit-overflow-scrolling:touch;cursor:auto;
+  background:#0d0f12;border-top:1px solid #23272e;color:#d7dde4;
+  padding:12px 16px 14px;padding-left:calc(env(safe-area-inset-left) + 16px);padding-right:calc(env(safe-area-inset-right) + 16px);
+  padding-bottom:calc(env(safe-area-inset-bottom) + 14px);font-size:clamp(18px,2.6vmax,30px);line-height:1.35}
+#clock.train #cTrain{display:block}
+#clock.train #cTrainBtn{display:none}
+.tr-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.tr-meta{flex:1;color:#7d8590;font-size:.6em}
+.tr-head button{background:rgba(255,255,255,.08);color:rgba(255,255,255,.55);font-size:15px;padding:8px 14px}
+.tr-ev+.tr-ev{margin-top:14px;padding-top:12px;border-top:1px solid #23272e}
+.tr-name{font-weight:700;color:#fff}
+.tr-desc{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+.tr-msg{color:#9aa4ae}
 #cTime{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:600;line-height:1;white-space:nowrap;color:#ff3b30;font-size:100px}
 #cTime .d{display:inline-block;width:.62em;text-align:center}
 #cTime .c{display:inline-block;width:.32em;text-align:center;position:relative;top:-.06em}
@@ -123,6 +140,11 @@ textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px
     <div class="row" style="margin-top:10px"><button id="btnTest">Ton testen</button></div>
     <p class="hint">Kein Ton? Am iPhone den Stummmodus ausschalten – im Stummmodus bleiben Webseiten still. „Michael“ ist fest aufgenommen, das Sprechtempo gilt nur für die anderen Stimmen. Fehlt eine Stimme in der Liste: Seite neu laden.</p>
     <p class="hint" id="wakeHint"></p>
+
+    <h2>intervals.icu</h2>
+    <div class="field"><label for="icuAth">Athleten-ID (z. B. i123456)</label><input type="text" id="icuAth" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="field"><label for="icuKey">API-Schlüssel</label><input type="password" id="icuKey" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p class="hint">Beides findest du in intervals.icu unter Einstellungen → Developer Settings (ganz unten). Es bleibt nur auf diesem Gerät gespeichert. Auf der Uhr zeigt der Button „Training“ dann die heutige Einheit.</p>
 
     <h2>Sichern</h2>
     <div class="row"><button id="btnExport">Workouts sichern / übertragen</button></div>
@@ -194,8 +216,13 @@ textarea{font-size:13px;font-family:ui-monospace,Consolas,monospace;height:180px
 
 <!-- Uhr: Antippen wechselt die Farbe -->
 <section id="clock">
-  <div id="cTime"></div>
+  <div id="cMain"><div id="cTime"></div></div>
+  <div id="cTrain">
+    <div class="tr-head"><span class="tr-meta" id="trMeta"></span><button id="trReload">Neu laden</button><button id="trClose">Ausblenden</button></div>
+    <div id="trBody"></div>
+  </div>
   <button id="cBack">Zurück</button>
+  <button id="cTrainBtn">Training</button>
 </section>
 
 <script>
@@ -590,7 +617,7 @@ function clockRender(){
 }
 function clockFit(){ // Breite: 6 Ziffern × 0,62em + 2 Doppelpunkte × 0,32em = 4,36em
   if(!$('clock').classList.contains('active'))return;
-  var w=window.innerWidth,h=window.innerHeight,size=w*0.96/4.36;
+  var w=window.innerWidth,h=$('cMain').clientHeight||window.innerHeight,size=w*0.96/4.36;
   if(size>h*0.9)size=h*0.9;
   $('cTime').style.fontSize=Math.floor(size)+'px';
 }
@@ -618,6 +645,68 @@ $('btnGoClock').onclick=function(){show('clock');};
 $('btnListClock').onclick=function(){show('clock');};
 $('btnGoList').onclick=function(){renderList();show('list');};
 window.addEventListener('resize',clockFit);
+
+/* ---------- Training aus intervals.icu ---------- */
+var KEY_I='intervalltimer.icu.v1', KEY_TC='intervalltimer.training.v1', KEY_TO='intervalltimer.trainingoffen.v1';
+var icu=Object.assign({ath:'',key:''},load(KEY_I,{}));
+$('icuAth').value=icu.ath;$('icuKey').value=icu.key;
+function saveIcu(){icu.ath=$('icuAth').value.trim();icu.key=$('icuKey').value.trim();save(KEY_I,icu);trLoadedDay='';}
+$('icuAth').onchange=saveIcu;$('icuKey').onchange=saveIcu;
+function today(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
+function hm(t){var d=new Date(t);return pad2(d.getHours())+':'+pad2(d.getMinutes());}
+function dm(day){var p=day.split('-');return p[2]+'.'+p[1]+'.';}
+var trLoadedDay='',trBusy=false,trTimer=null;
+function trRender(cache,msg){
+  var b=$('trBody');b.innerHTML='';
+  if(msg){var m=document.createElement('div');m.className='tr-msg';m.textContent=msg;b.appendChild(m);}
+  if(cache){
+    var meta=cache.day===today()?'Heute · Stand '+hm(cache.at):'Vom '+dm(cache.day)+' (nicht von heute)';
+    $('trMeta').textContent=meta;
+    if(!cache.events.length&&!msg){var e=document.createElement('div');e.className='tr-msg';e.textContent='Heute ist nichts geplant.';b.appendChild(e);}
+    cache.events.forEach(function(ev){
+      var d=document.createElement('div');d.className='tr-ev';
+      var n=document.createElement('div');n.className='tr-name';n.textContent=ev.name||'Einheit';d.appendChild(n);
+      if(ev.description){var t=document.createElement('div');t.className='tr-desc';t.textContent=ev.description;d.appendChild(t);}
+      b.appendChild(d);
+    });
+  } else $('trMeta').textContent='';
+  clockFit();
+}
+function trLoad(){
+  var day=today(),cache=load(KEY_TC,null);
+  if(window.TRAINING_DEMO){trLoadedDay=day;trRender({day:day,at:Date.now(),events:window.TRAINING_DEMO});return;}
+  if(!icu.ath||!icu.key){trRender(null,'Noch nicht eingerichtet: In der Übersicht unter „intervals.icu“ Athleten-ID und API-Schlüssel eintragen.');return;}
+  if(trBusy)return;trBusy=true;
+  if(cache)trRender(cache,cache.day===day?'':'Lade …');else trRender(null,'Lade …');
+  var url='https://intervals.icu/api/v1/athlete/'+encodeURIComponent(icu.ath)+'/events?oldest='+day+'&newest='+day;
+  fetch(url,{headers:{'Authorization':'Basic '+btoa('API_KEY:'+icu.key)}})
+    .then(function(r){if(!r.ok)throw new Error(r.status===401||r.status===403?'auth':'http '+r.status);return r.json();})
+    .then(function(list){
+      var ev=(Array.isArray(list)?list:[]).filter(function(e){return e&&(e.name||e.description);})
+        .sort(function(a,b){return String(a.start_date_local||'').localeCompare(String(b.start_date_local||''));})
+        .map(function(e){return {name:e.name||'',description:e.description||''};});
+      var c={day:day,at:Date.now(),events:ev};save(KEY_TC,c);trLoadedDay=day;trRender(c,'');
+    })
+    .catch(function(err){
+      var m=err&&err.message==='auth'?'intervals.icu lehnt ab – Athleten-ID oder API-Schlüssel prüfen.':'Keine Verbindung zu intervals.icu.';
+      trRender(cache,m+(cache?' Angezeigt wird der letzte Stand.':''));
+    })
+    .then(function(){trBusy=false;});
+}
+function trOpen(open){
+  $('clock').classList.toggle('train',open);save(KEY_TO,open);
+  if(trTimer){clearInterval(trTimer);trTimer=null;}
+  if(open){
+    if(trLoadedDay!==today())trLoad();else clockFit();
+    trTimer=setInterval(function(){if($('clock').classList.contains('active')&&trLoadedDay!==today())trLoad();},60000);
+  } else clockFit();
+}
+$('cTrainBtn').onclick=function(e){e.stopPropagation();trOpen(true);};
+$('trClose').onclick=function(e){e.stopPropagation();trOpen(false);};
+$('trReload').onclick=function(e){e.stopPropagation();trLoadedDay='';trLoad();};
+$('cTrain').onclick=function(e){e.stopPropagation();};
+$('btnGoClock').addEventListener('click',function(){if(load(KEY_TO,false))trOpen(true);});
+$('btnListClock').addEventListener('click',function(){if(load(KEY_TO,false))trOpen(true);});
 window.addEventListener('orientationchange',function(){setTimeout(clockFit,300);});
 
 renderList();

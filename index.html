@@ -714,7 +714,6 @@ renderList();
 /* ---------- Offline verfügbar machen (nur über https oder localhost) ---------- */
 if('serviceWorker' in navigator){ // Offline-Speicher abgeschaltet: alte Registrierungen entfernen
   navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});}).catch(function(){});
-});
 }
 })();
 </script>
